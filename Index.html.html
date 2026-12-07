@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>POS Dashboard - Bakery</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+*{box-sizing:border-box;font-family:system-ui,Arial}body{margin:0;background:#0f1115;color:#fff}
+.center{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px}
+.login{background:#1a1e27;padding:28px;border-radius:16px;width:100%;max-width:380px}
+.login h1{margin:0 0 6px}.login p{color:#9aa3b2;margin:0 0 18px}
+.login input{width:100%;padding:12px;margin-bottom:10px;border-radius:8px;border:1px solid #333;background:#111;color:#fff}
+.login button{width:100%;padding:12px;border:0;border-radius:8px;background:#22c55e;font-weight:700;cursor:pointer;font-size:16px}
+#error{color:#f87171;font-size:13px;min-height:18px;margin-bottom:8px}
+.topbar{background:#1a1e27;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+.topbar button{padding:8px 14px;border:0;border-radius:8px;background:#ef4444;color:#fff;cursor:pointer}
+.wrap{padding:16px}
+.filters{background:#1a1e27;padding:12px;border-radius:12px;display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;align-items:center}
+.filters select,.filters input{padding:10px;border-radius:8px;border:1px solid #333;background:#111;color:#fff}
+.filters button{padding:10px 16px;border:0;border-radius:8px;background:#22c55e;font-weight:700;cursor:pointer}
+.tabs{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+.tabs button{padding:10px 18px;border:0;border-radius:20px;background:#1a1e27;color:#fff;cursor:pointer}
+.tabs button.active{background:#22c55e;color:#000;font-weight:700}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:14px}
+.card{background:#1a1e27;padding:16px;border-radius:12px}.card b{font-size:26px;display:block}.card span{color:#9aa3b2;font-size:13px}
+.box{background:#1a1e27;padding:16px;border-radius:12px;margin-bottom:12px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px;text-align:left;border-bottom:1px solid #2a2f3a}th{color:#9aa3b2}
+#status{color:#facc15;margin:8px 0}
+.hidden{display:none}
+</style>
+</head>
+<body>
+
+<div id="loginPage" class="center">
+<div class="login">
+<h1>POS Login</h1>
+<p>Bakery Dashboard</p>
+<input id="username" placeholder="Username" autocomplete="username">
+<input id="password" type="password" placeholder="Password" autocomplete="current-password">
+<div id="error"></div>
+<button onclick="doLogin()">Login</button>
+<p style="font-size:12px;margin-top:12px;color:#9aa3b2">Login from pos_users table<br>Demo: admin / admin123</p>
+</div>
+</div>
+
+<div id="dashPage" class="hidden">
+<div class="topbar">
+<div><b>POS Dashboard - Bakery</b> | <span id="who"></span> | <span style="color:#22c55e">LIVE</span></div>
+<button onclick="doLogout()">Logout</button>
+</div>
+<div class="wrap">
+<div class="filters">
+<label>Date:</label><input type="date" id="f_date">
+<label>From:</label><input type="date" id="f_from">
+<label>To:</label><input type="date" id="f_to">
+<button onclick="loadAll()">Apply</button>
+</div>
+<div id="status">Loading...</div>
+<div class="tabs">
+<button id="tabBtnTotal" class="active" onclick="showTab('total')">Total Sale</button>
+<button id="tabBtnProduct" onclick="showTab('product')">Product Sale</button>
+<button id="tabBtnTop" onclick="showTab('top')">Top Selling Product</button>
+<button id="tabBtnCashier" onclick="showTab('cashier')">Cashier Short / Excess</button>
+</div>
+
+<div id="tab-total">
+<div class="kpis">
+<div class="card"><span>Total Sale Amount</span><b id="k_totalSale">-</b></div>
+<div class="card"><span>Total Bills</span><b id="k_bills">-</b></div>
+<div class="card"><span>Total Items Sold</span><b id="k_qty">-</b></div>
+<div class="card"><span>Last Sync</span><b id="k_last" style="font-size:15px">-</b></div>
+</div>
+<div class="box"><h3>Total Sale by Date</h3><canvas id="chartTotal"></canvas></div>
+<div class="box"><h3>Recent Bills (tr_sum)</h3><table><thead><tr><th>Date</th><th>Table</th><th>Data</th></tr></thead><tbody id="tbodyTotal"></tbody></table></div>
+</div>
+
+<div id="tab-product" class="hidden">
+<div class="box"><h3>Product Wise Sale</h3>
+<input id="searchProduct" placeholder="Search product..." oninput="renderProduct()" style="width:100%;padding:10px;border-radius:8px;border:1px solid #333;background:#111;color:#fff;margin-bottom:10px">
+<table><thead><tr><th>Product / Item</th><th>Qty</th><th>Amount</th><th>Bills</th></tr></thead><tbody id="tbodyProduct"></tbody></table></div>
+</div>
+
+<div id="tab-top" class="hidden">
+<div class="kpis">
+<div class="card"><span>Top Product - Selected Date</span><b id="k_topName" style="font-size:18px">-</b></div>
+<div class="card"><span>Top Qty</span><b id="k_topQty">-</b></div>
+<div class="card"><span>Top Amount</span><b id="k_topAmt">-</b></div>
+</div>
+<div class="box"><h3>Top 10 Products - By Date Filter</h3><canvas id="chartTop"></canvas><table style="margin-top:12px"><thead><tr><th>Rank</th><th>Product</th><th>Qty</th><th>Amount</th></tr></thead><tbody id="tbodyTop"></tbody></table></div>
+</div>
+
+<div id="tab-cashier" class="hidden">
+<div class="kpis">
+<div class="card"><span>Total Expected Cash</span><b id="k_expCash">-</b></div>
+<div class="card"><span>Total Actual Cash</span><b id="k_actCash">-</b></div>
+<div class="card"><span>Total Short</span><b id="k_short" style="color:#f87171">-</b></div>
+<div class="card"><span>Total Excess</span><b id="k_excess" style="color:#22c55e">-</b></div>
+</div>
+<div class="box"><h3>Cashier Wise - Short / Excess</h3>
+<table><thead><tr><th>Date / Cashier</th><th>Expected</th><th>Actual</th><th>Difference</th><th>Status</th></tr></thead><tbody id="tbodyCashier"></tbody></table></div>
+</div>
+
+</div>
+</div>
+
+<script>
+const SUPABASE_URL = "https://zvhaogxycxtsduqgjzre.supabase.co";
+const SUPABASE_KEY = "sb_publishable_SEN0q1R6pJJcFDrgWvlW0A_KkxZw3c7";
+const HEAD = {apikey:SUPABASE_KEY, Authorization:'Bearer '+SUPABASE_KEY, 'Content-Type':'application/json'};
+let chartTotal = null;
+let chartTop = null;
+let allTrDet = [];
+let allTrSum = [];
+let allPay = [];
+let allShift = [];
+let productMap = {};
+
+function showTab(name){
+  var tabs = ['total','product','top','cashier'];
+  for(var i=0;i<tabs.length;i++){
+    var t = tabs[i];
+    document.getElementById('tab-'+t).classList.toggle('hidden', t!==name);
+    var btn = document.getElementById('tabBtn'+t.charAt(0).toUpperCase()+t.slice(1));
+    if(btn) btn.classList.toggle('active', t===name);
+  }
+}
+
+async function doLogin(){
+  var u = document.getElementById('username').value.trim();
+  var p = document.getElementById('password').value.trim();
+  var errEl = document.getElementById('error');
+  if(!u || !p){ errEl.innerText = 'Enter username and password'; return; }
+  if(!SUPABASE_KEY || SUPABASE_KEY.indexOf('PASTE') !== -1){ errEl.innerText = 'ERROR: Full publishable key not pasted in code.'; return; }
+  errEl.innerText = 'Checking...';
+  try{
+    var url = SUPABASE_URL + '/rest/v1/pos_users?select=*&username=eq.' + encodeURIComponent(u);
+    var res = await fetch(url, {headers: HEAD});
+    if(!res.ok){
+      var txt = await res.text();
+      errEl.innerText = 'Server Error ' + res.status + ': ' + txt.slice(0,200);
+      return;
+    }
+    var rows = await res.json();
+    if(!rows || rows.length === 0){
+      errEl.innerText = 'User not found: ' + u + ' - Run select * from pos_users in Supabase';
+      return;
+    }
+    if(String(rows[0].password).trim() === p){
+      localStorage.setItem('pos_user', JSON.stringify(rows[0]));
+      showDash(rows[0]);
+    } else {
+      errEl.innerText = 'Wrong password for ' + u;
+    }
+  }catch(e){
+    errEl.innerText = 'Error: ' + e.message;
+  }
+}
+
+function showDash(user){
+  document.getElementById('loginPage').classList.add('hidden');
+  document.getElementById('dashPage').classList.remove('hidden');
+  document.getElementById('who').innerText = user.username + ' (' + (user.role || '') + ')';
+  var today = new Date().toISOString().slice(0,10);
+  document.getElementById('f_date').value = today;
+  document.getElementById('f_from').value = today;
+  document.getElementById('f_to').value = today;
+  loadAll();
+}
+
+function doLogout(){
+  localStorage.removeItem('pos_user');
+  location.reload();
+}
+
+var saved = localStorage.getItem('pos_user');
+if(saved){
+  try{
+    var u = JSON.parse(saved);
+    if(u.username){
+      document.getElementById('loginPage').classList.add('hidden');
+      document.getElementById('dashPage').classList.remove('hidden');
+      document.getElementById('who').innerText = u.username + ' (' + (u.role || '') + ')';
+      var today2 = new Date().toISOString().slice(0,10);
+      document.getElementById('f_date').value = today2;
+      document.getElementById('f_from').value = today2;
+      document.getElementById('f_to').value = today2;
+      setTimeout(loadAll, 100);
+    }
+  }catch(e){ localStorage.removeItem('pos_user'); }
+}
+
+document.getElementById('password').addEventListener('keydown', function(e){ if(e.key==='Enter') doLogin(); });
+document.getElementById('username').addEventListener('keydown', function(e){ if(e.key==='Enter') doLogin(); });
+
+function parseRD(r){
+  var d = r.row_data;
+  if(typeof d === 'string'){ try{ d = JSON.parse(d); }catch(e){} }
+  return d || {};
+}
+function getNum(obj, keys){
+  for(var i=0;i<keys.length;i++){
+    var k = keys[i];
+    for(var key in obj){
+      if(key.toLowerCase() === k.toLowerCase() || key.toLowerCase().indexOf(k) !== -1){
+        var v = parseFloat(obj[key]);
+        if(!isNaN(v)) return v;
+      }
+    }
+  }
+  return 0;
+}
+function getStr(obj, keys){
+  for(var i=0;i<keys.length;i++){
+    var k = keys[i];
+    for(var key in obj){
+      if(key.toLowerCase().indexOf(k) !== -1){ return String(obj[key]); }
+    }
+  }
+  return '';
+}
+
+async function fetchTable(tableName, limit){
+  var q = SUPABASE_URL + '/rest/v1/pos_sync?select=table_name,row_data,created_at&table_name=eq.' + tableName + '&order=created_at.desc&limit=' + limit;
+  var from = document.getElementById('f_from').value;
+  var to = document.getElementById('f_to').value;
+  if(from) q += '&created_at=gte.' + from + 'T00:00:00';
+  if(to) q += '&created_at=lte.' + to + 'T23:59:59';
+  var res = await fetch(q, {headers: HEAD});
+  if(!res.ok) throw new Error('Fetch ' + tableName + ' failed: ' + res.status);
+  return await res.json();
+}
+
+async function loadAll(){
+  document.getElementById('status').innerText = 'Loading...';
+  try{
+    var results = await Promise.all([
+      fetchTable('tr_det', 1000),
+      fetchTable('tr_sum', 500),
+      fetchTable('payment_det', 500),
+      fetchTable('shift_daily_summary', 500),
+      fetchTable('shift_end_date', 200)
+    ]);
+    allTrDet = results[0];
+    allTrSum = results[1];
+    allPay = results[2];
+    allShift = results[3].concat(results[4]);
+    document.getElementById('status').innerText = 'Loaded | tr_det: ' + allTrDet.length + ' | tr_sum: ' + allTrSum.length + ' | payments: ' + allPay.length + ' | shift: ' + allShift.length + ' | ' + new Date().toLocaleTimeString();
+    renderTotal();
+    renderProduct();
+    renderTop();
+    renderCashier();
+  }catch(e){
+    document.getElementById('status').innerText = 'ERROR: ' + e.message;
+  }
+}
+
+function renderTotal(){
+  var totalAmt = 0;
+  var totalQty = 0;
+  var byDate = {};
+  var source = allTrSum.length > 0 ? allTrSum : allTrDet;
+  for(var i=0;i<source.length;i++){
+    var d = parseRD(source[i]);
+    var amt = getNum(d, ['net','total','amount','grand','bill','value','sum']);
+    var qty = getNum(d, ['qty','quantity','qnt']);
+    totalAmt += amt;
+    totalQty += qty;
+    var date = (source[i].created_at || '').slice(0,10);
+    if(!byDate[date]) byDate[date] = 0;
+    byDate[date] += amt;
+  }
+  if(totalAmt === 0 && allTrSum.length > 0){
+    for(var j=0;j<allTrDet.length;j++){
+      totalAmt += getNum(parseRD(allTrDet[j]), ['net','total','amount']);
+    }
+  }
+  document.getElementById('k_totalSale').innerText = 'Rs. ' + totalAmt.toLocaleString(undefined, {maximumFractionDigits: 2});
+  document.getElementById('k_bills').innerText = allTrSum.length > 0 ? allTrSum.length : allTrDet.length;
+  document.getElementById('k_qty').innerText = totalQty.toLocaleString();
+  document.getElementById('k_last').innerText = allTrDet[0] ? allTrDet[0].created_at.replace('T',' ').slice(0,19) : '-';
+
+  if(chartTotal) chartTotal.destroy();
+  var dates = Object.keys(byDate).sort();
+  var vals = dates.map(function(d){ return byDate[d]; });
+  var ctx = document.getElementById('chartTotal');
+  chartTotal = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: dates,
+      datasets: [{ label: 'Total Sale', data: vals, backgroundColor: '#22c55e' }]
+    },
+    options: { responsive: true, plugins: { legend: { labels: { color: '#fff' } } }, scales: { x: { ticks: { color: '#fff' } }, y: { ticks: { color: '#fff' } } } }
+  });
+
+  var html = '';
+  for(var k=0;k<Math.min(allTrSum.length,50);k++){
+    var r = allTrSum[k];
+    var dd = parseRD(r);
+    html += '<tr><td>' + (r.created_at||'').replace('T',' ').slice(0,19) + '</td><td><b>tr_sum</b></td><td>' + JSON.stringify(dd).slice(0,220) + '</td></tr>';
+  }
+  document.getElementById('tbodyTotal').innerHTML = html || '<tr><td colspan="3">No tr_sum data for this date</td></tr>';
+}
+
+function renderProduct(){
+  productMap = {};
+  for(var i=0;i<allTrDet.length;i++){
+    var d = parseRD(allTrDet[i]);
+    var name = getStr(d, ['item','product','name','desc','item_name']) || d.item || 'Unknown';
+    var qty = getNum(d, ['qty','quantity']) || 1;
+    var amt = getNum(d, ['net','total','amount','price','value']) || 0;
+    if(!productMap[name]) productMap[name] = {qty:0, amt:0, bills:0};
+    productMap[name].qty += qty;
+    productMap[name].amt += amt;
+    productMap[name].bills += 1;
+  }
+  var q = (document.getElementById('searchProduct').value || '').toLowerCase();
+  var list = Object.entries(productMap).filter(function(entry){ return entry[0].toLowerCase().indexOf(q) !== -1; }).sort(function(a,b){ return b[1].amt - a[1].amt; });
+  var html = '';
+  for(var i=0;i<Math.min(list.length,100);i++){
+    var n = list[i][0];
+    var v = list[i][1];
+    html += '<tr><td><b>' + n + '</b></td><td>' + v.qty + '</td><td>Rs. ' + v.amt.toLocaleString(undefined,{maximumFractionDigits:2}) + '</td><td>' + v.bills + '</td></tr>';
+  }
+  document.getElementById('tbodyProduct').innerHTML = html || '<tr><td colspan="4">No product data</td></tr>';
+}
+
+function renderTop(){
+  var selDate = document.getElementById('f_date').value;
+  var filtered = allTrDet;
+  if(selDate) filtered = allTrDet.filter(function(r){ return (r.created_at||'').slice(0,10) === selDate; });
+  if(filtered.length === 0) filtered = allTrDet;
+  var map = {};
+  for(var i=0;i<filtered.length;i++){
+    var d = parseRD(filtered[i]);
+    var name = getStr(d, ['item','product','name','desc']) || d.item || 'Unknown';
+    var qty = getNum(d, ['qty','quantity']) || 1;
+    var amt = getNum(d, ['net','total','amount','price']) || 0;
+    if(!map[name]) map[name] = {qty:0, amt:0};
+    map[name].qty += qty;
+    map[name].amt += amt;
+  }
+  var list = Object.entries(map).sort(function(a,b){ return b[1].qty - a[1].qty; }).slice(0,10);
+  if(list.length > 0){
+    document.getElementById('k_topName').innerText = list[0][0];
+    document.getElementById('k_topQty').innerText = list[0][1].qty;
+    document.getElementById('k_topAmt').innerText = 'Rs. ' + list[0][1].amt.toLocaleString(undefined,{maximumFractionDigits:2});
+  }
+  if(chartTop) chartTop.destroy();
+  var labels = list.map(function(x){ return x[0]; });
+  var dataVals = list.map(function(x){ return x[1].qty; });
+  var ctx2 = document.getElementById('chartTop');
+  chartTop = new Chart(ctx2, {
+    type: 'bar',
+    data: {
+      labels: labels,
+      datasets: [{ label: 'Qty', data: dataVals, backgroundColor: '#22c55e' }]
+    },
+    options: { responsive: true, plugins: { legend: { labels: { color: '#fff' } } }, scales: { x: { ticks: { color: '#fff' } }, y: { ticks: { color: '#fff' } } } }
+  });
+  var html = '';
+  for(var i=0;i<list.length;i++){
+    html += '<tr><td>' + (i+1) + '</td><td><b>' + list[i][0] + '</b></td><td>' + list[i][1].qty + '</td><td>Rs. ' + list[i][1].amt.toLocaleString(undefined,{maximumFractionDigits:2}) + '</td></tr>';
+  }
+  document.getElementById('tbodyTop').innerHTML = html || '<tr><td colspan="4">No data</td></tr>';
+}
+
+function renderCashier(){
+  var exp = 0;
+  var act = 0;
+  var rows = [];
+  for(var i=0;i<allShift.length;i++){
+    var r = allShift[i];
+    var d = parseRD(r);
+    var cashier = getStr(d, ['cashier','user','emp','staff','name','cashier_name']) || 'Cashier';
+    var expected = getNum(d, ['expected','exp_cash','expected_cash','system_cash','should']);
+    var actual = getNum(d, ['actual','act_cash','actual_cash','counted','drawer']);
+    var shortVal = getNum(d, ['short','shortage']);
+    var excessVal = getNum(d, ['excess']);
+    var e = expected;
+    var a = actual;
+    if(e === 0 && a === 0 && (shortVal !== 0 || excessVal !== 0)){ e = excessVal; a = shortVal; }
+    if(e === 0 && allPay.length > 0){
+      var s = 0;
+      for(var p=0;p<allPay.length;p++){ s += getNum(parseRD(allPay[p]), ['amount','total','cash']); }
+      e = s / Math.max(allShift.length, 1);
+    }
+    exp += e;
+    act += a;
+    var diff = a - e;
+    var status = diff === 0 ? 'OK' : diff < 0 ? 'SHORT' : 'EXCESS';
+    rows.push({date: (r.created_at||'').slice(0,10), cashier: cashier, e: e, a: a, diff: diff, status: status});
+  }
+  if(rows.length === 0 && allPay.length > 0){
+    var tot = 0;
+    for(var p2=0;p2<allPay.length;p2++){ tot += getNum(parseRD(allPay[p2]), ['amount','total']); }
+    exp = tot; act = tot;
+    rows.push({date: new Date().toISOString().slice(0,10), cashier: 'All Cashiers', e: tot, a: tot, diff: 0, status: 'OK - No shift data found'});
+  }
+  var shortTotal = 0;
+  var excessTotal = 0;
+  for(var k=0;k<rows.length;k++){
+    if(rows[k].diff < 0) shortTotal += Math.abs(rows[k].diff);
+    if(rows[k].diff > 0) excessTotal += rows[k].diff;
+  }
+  document.getElementById('k_expCash').innerText = 'Rs. ' + exp.toLocaleString(undefined,{maximumFractionDigits:2});
+  document.getElementById('k_actCash').innerText = 'Rs. ' + act.toLocaleString(undefined,{maximumFractionDigits:2});
+  document.getElementById('k_short').innerText = 'Rs. ' + shortTotal.toLocaleString(undefined,{maximumFractionDigits:2});
+  document.getElementById('k_excess').innerText = 'Rs. ' + excessTotal.toLocaleString(undefined,{maximumFractionDigits:2});
+  var html = '';
+  for(var m=0;m<rows.length;m++){
+    var x = rows[m];
+    var col = x.diff < 0 ? '#f87171' : x.diff > 0 ? '#22c55e' : '#fff';
+    var sign = x.diff > 0 ? '+' : '';
+    html += '<tr><td>' + x.date + ' - ' + x.cashier + '</td><td>Rs. ' + x.e.toLocaleString() + '</td><td>Rs. ' + x.a.toLocaleString() + '</td><td style="color:' + col + '">' + sign + x.diff.toLocaleString() + '</td><td>' + x.status + '</td></tr>';
+  }
+  document.getElementById('tbodyCashier').innerHTML = html || '<tr><td colspan="5">No shift data</td></tr>';
+}
+setInterval(function(){ if(!document.getElementById('dashPage').classList.contains('hidden')) loadAll(); }, 30000);
+</script>
+</body>
+</html>
